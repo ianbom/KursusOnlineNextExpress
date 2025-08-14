@@ -1,0 +1,172 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum TransactionStatus {
+  PENDING
+  SUCCESS
+  FAILED
+  EXPIRED
+}
+
+
+// ===== MODELS =====
+
+model User {
+  id                String    @id @default(cuid())
+  name              String
+  email             String    @unique
+  password          String
+  role              Role      @default(USER)
+  profilePictureUrl String?
+
+  courses      Course[]
+  enrollments  Enrollment[]
+  transactions Transaction[]
+  reviews      Review[] // Relasi: Satu User bisa memberikan banyak Review
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// Model untuk Kategori Kursus (BARU)
+model Category {
+  id   String @id @default(cuid())
+  name String @unique // Nama kategori harus unik
+
+  // Relasi Many-to-Many dengan Course
+  courses Course[]
+
+  createdAt DateTime @default(now())
+}
+
+model Course {
+  id          String  @id @default(cuid())
+  title       String
+  description String? @db.Text
+  price       Int
+  thumbnailUrl String?
+
+  authorId String
+  author   User   @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  // Relasi Many-to-Many dengan Category
+  categories Category[]
+
+  courseItems  CourseItem[]
+  enrollments  Enrollment[]
+  transactions Transaction[]
+  reviews      Review[] // Relasi: Satu Course bisa memiliki banyak Review
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model CourseItem {
+  id          String  @id @default(cuid())
+  position    Int
+  title       String
+  description String? @db.Text
+  youtubeUrl  String?
+  
+  // Kolom durasi video dalam detik (DITAMBAHKAN)
+  durationInSeconds Int?
+
+  courseId String
+  course   Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  attachments Attachment[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([courseId])
+}
+
+model Attachment {
+  id             String     @id @default(cuid())
+  attachmentUrl  String
+  attachmentType String
+  courseItemId   String
+  courseItem     CourseItem @relation(fields: [courseItemId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([courseItemId])
+}
+
+model Review {
+  id      String  @id @default(cuid())
+  rating  Int // Rating dari 1-5
+  comment String? @db.Text
+
+  // Relasi dengan User yang memberikan review
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Relasi dengan Course yang direview
+  courseId String
+  course   Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Seorang user hanya bisa memberikan satu review per kursus
+  @@unique([userId, courseId])
+  @@index([courseId])
+  @@index([userId])
+}
+
+model Enrollment {
+  id       String @id @default(cuid())
+  userId   String
+  user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  courseId String
+  course   Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, courseId])
+  @@index([courseId])
+}
+
+model Transaction {
+  id               String            @id @default(cuid())
+  midtransId       String            @unique
+  midtransResponse Json?
+  amount           Int
+  status           TransactionStatus @default(PENDING)
+  paymentType      String?
+  snapToken        String?
+
+  userId   String
+  user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  courseId String
+  course   Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([courseId])
+  @@index([userId])
+}
